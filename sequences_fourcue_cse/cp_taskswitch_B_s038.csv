@@ -8,8 +8,8 @@ cp_taskswitch,B,38,5,mov,right,Repeat,Switch,Switch,congruent,easy,left
 cp_taskswitch,B,38,6,or,right,Switch,Repeat,Repeat,congruent,easy,left
 cp_taskswitch,B,38,7,or,left,Repeat,Switch,Switch,incongruent,hard,right
 cp_taskswitch,B,38,8,mov,left,Switch,Repeat,Repeat,incongruent,easy,right
-cp_taskswitch,B,38,9,mov,right,Repeat,Switch,Repeat,congruent,easy,right
-cp_taskswitch,B,38,10,mov,left,Repeat,Switch,Switch,congruent,easy,left
+cp_taskswitch,B,38,9,mov,right,Repeat,Switch,Switch,congruent,easy,left
+cp_taskswitch,B,38,10,mov,left,Repeat,Switch,Repeat,congruent,easy,left
 cp_taskswitch,B,38,11,or,left,Switch,Repeat,Switch,incongruent,easy,right
 cp_taskswitch,B,38,12,or,right,Repeat,Switch,Switch,incongruent,hard,left
 cp_taskswitch,B,38,13,mov,left,Switch,Switch,Switch,incongruent,hard,right

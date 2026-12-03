@@ -1,11 +1,11 @@
 block_id,condition,sequence_id,trial_index,task,hand,task_transition,hand_transition,response_transition,congruency,target_coh_level,target_dir
 cp_taskswitch,B,17,0,or,left,First,First,First,congruent,easy,right
-cp_taskswitch,B,17,1,or,left,Repeat,Repeat,Repeat,incongruent,easy,right
-cp_taskswitch,B,17,2,mov,right,Switch,Switch,Switch,congruent,easy,left
-cp_taskswitch,B,17,3,or,right,Switch,Repeat,Switch,incongruent,easy,right
-cp_taskswitch,B,17,4,mov,right,Switch,Repeat,Repeat,incongruent,easy,right
-cp_taskswitch,B,17,5,mov,left,Repeat,Switch,Repeat,congruent,easy,right
-cp_taskswitch,B,17,6,mov,left,Repeat,Repeat,Switch,incongruent,easy,left
+cp_taskswitch,B,17,1,or,left,Repeat,Repeat,Switch,incongruent,easy,left
+cp_taskswitch,B,17,2,mov,right,Switch,Switch,Switch,congruent,easy,right
+cp_taskswitch,B,17,3,or,right,Switch,Repeat,Switch,incongruent,easy,left
+cp_taskswitch,B,17,4,mov,right,Switch,Repeat,Repeat,incongruent,easy,left
+cp_taskswitch,B,17,5,mov,left,Repeat,Switch,Repeat,congruent,easy,left
+cp_taskswitch,B,17,6,mov,left,Repeat,Repeat,Repeat,incongruent,easy,left
 cp_taskswitch,B,17,7,or,left,Switch,Repeat,Switch,congruent,easy,right
 cp_taskswitch,B,17,8,or,right,Repeat,Switch,Repeat,incongruent,easy,right
 cp_taskswitch,B,17,9,or,right,Repeat,Repeat,Repeat,incongruent,easy,right
