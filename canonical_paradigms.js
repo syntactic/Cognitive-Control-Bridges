@@ -51,7 +51,7 @@ const CP_SWITCH_RATE = 50;
 // time for the previous task set to fade should enlarge the switch cost, which was small
 // in both pilots at 400-600 ms. The CSI stays at 200 ms, since the cue carries both task
 // and hand. The low end stays clear of the 150 ms resolve delay that floors the interval.
-const CP_SWITCHING_ITI = { type: 'uniform', value: 300, params: [200, 400] };
+const CP_SWITCHING_RCI = { type: 'uniform', value: 300, params: [200, 400] };
 
 // Participant-counterbalanced choices:
 const CP_EASY_TASK = 'mov'; // asymmetric switching: which task is the easy one
@@ -97,6 +97,8 @@ const CP_DEFAULTS = {
     csi: 200, // ms cue-stimulus interval
     stimulusDuration: 2000, // ms
     responseWindow: 2000, // ms
+    // Response-cue interval (RCI): from the response to the next cue. The response-stimulus
+    // interval is this plus csi.
     iti: { type: 'uniform', value: 500, params: [400, 600] },
     congruency: { conditions: ['congruent', 'incongruent'], proportions: [0.5, 0.5] },
 
@@ -156,7 +158,7 @@ const cpTaskSwitch = {
     ...CP_DEFAULTS,
     blockId: 'cp_taskswitch',
     blockType: 'mixed',
-    iti: CP_SWITCHING_ITI,
+    iti: CP_SWITCHING_RCI,
     paradigm: 'single-task',
     // Two tasks => disjoint response sets (left hand mov, right hand or).
     rso: 'disjoint',
@@ -187,7 +189,7 @@ const cpTaskSwitchAsym = {
     ...CP_DEFAULTS,
     blockId: 'cp_taskswitch_asym',
     blockType: 'mixed',
-    iti: CP_SWITCHING_ITI,
+    iti: CP_SWITCHING_RCI,
     paradigm: 'single-task',
     rso: 'disjoint',
     keyMaps: CP_DISJOINT_KEY_MAPS,
