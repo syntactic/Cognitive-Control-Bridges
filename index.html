@@ -647,6 +647,7 @@
                     prolificStudyId,
                     prolificSessionId,
                     sequenceIds,
+                    homeMapping: homeMappingFor(participantId, paradigm),
                 };
             }
 
@@ -676,7 +677,8 @@
                     `Participant mode: ${participantMode.sessionId} ` +
                         `condition ${participantMode.condition}, participant ` +
                         `${participantMode.participantId}, sequences ` +
-                        participantMode.sequenceIds.join(', '),
+                        participantMode.sequenceIds.join(', ') +
+                        `, home mapping ${participantMode.homeMapping}`,
                 );
             }
 
@@ -956,14 +958,20 @@
                             sessionId: id,
                             testOnly: !id.endsWith('_training'),
                             sequenceIds,
+                            homeMapping: homeMappingFor(pid, paradigm),
                         };
                     }
                 }
 
+                // A participant's own key maps: flying and facing swap hands in the
+                // cue-free training stages and S7 when their home mapping is 'mov-right'.
+                const sessionScheme = participantMode
+                    ? cpSchemeForHomeMapping(scheme, participantMode.homeMapping)
+                    : scheme;
                 const sessionDef = getSessionDef(
                     selectEl.value,
                     participantMode ? participantMode.condition : devCondition,
-                    scheme,
+                    sessionScheme,
                 );
                 if (!sessionDef) return;
 
@@ -991,7 +999,7 @@
                     await Session.runSession(sessionDef, container, {
                         stimulus,
                         abridged: isAbridged(),
-                        scheme,
+                        scheme: sessionScheme,
                         instructionTimeoutMs,
                         // Participant metadata for progressive data upload (data_store.js).
                         // These come from the parsed participant URL. On the demo-dropdown
@@ -1001,6 +1009,7 @@
                         // calls the same value `participantId`, so it is mapped here.
                         paradigm: participantMode?.paradigm,
                         condition: participantMode?.condition,
+                        homeMapping: participantMode?.homeMapping,
                         prolificPid: participantMode?.participantId,
                         studyId: participantMode?.prolificStudyId,
                         sessionId: participantMode?.prolificSessionId,

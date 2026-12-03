@@ -111,6 +111,40 @@ function cpResolveScheme(name) {
     return CP_SCHEMES[name] || CP_SCHEMES.disjoint;
 }
 
+// Home mapping: which hand each question is answered with before the border's side
+// starts to pick the hand (S2-S3b) and in the shared PRP stage S7. 'mov-left' is flying
+// on W/S and facing on I/K, the only mapping before December 2026; 'mov-right' swaps
+// them. It's drawn per participant so that a feature's early hand isn't always the same
+// side, and so any carry-over of that hand into the test can be measured.
+const CP_HOME_MAPPINGS = ['mov-left', 'mov-right'];
+
+/**
+ * The participant's home mapping, drawn from their id. PRP always gets 'mov-left':
+ * its test answers each task on a fixed hand (movement on W/S), and training has to
+ * match the test. The id is salted so this draw is independent of the sequence draw.
+ *
+ * @param {string} participantId - the Prolific ID (or the dev id)
+ * @param {string} paradigm - the canonical paradigm id
+ * @returns {'mov-left'|'mov-right'}
+ */
+function homeMappingFor(participantId, paradigm) {
+    if (paradigm === 'cp_prp') return 'mov-left';
+    const rng = makeSeededRng(hashSeed(`${participantId}|home-mapping`));
+    return rng() < 0.5 ? 'mov-left' : 'mov-right';
+}
+
+/**
+ * The scheme with its key maps swapped for a 'mov-right' participant. Only the
+ * positional (four-cue) schemes are affected: the key maps there set the hands of the
+ * cue-free stages, S7 and the instruction cartoons and copy, while single-task test
+ * trials take their keys from each trial's hand. Any other mapping or scheme comes back
+ * unchanged.
+ */
+function cpSchemeForHomeMapping(scheme, mapping) {
+    if (mapping !== 'mov-right' || scheme.cueMode !== 'hue+position') return scheme;
+    return { ...scheme, keyMaps: { mov: { ...scheme.keyMaps.or }, or: { ...scheme.keyMaps.mov } } };
+}
+
 // ============================================================
 // SE config builders
 // ============================================================

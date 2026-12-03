@@ -135,6 +135,8 @@ async function startSession(meta) {
         uid,
         paradigm: meta.paradigm,
         condition: meta.condition,
+        // Which hand each question used before the side cue (S2-S3b) and in S7.
+        home_mapping: meta.homeMapping ?? null,
         schema_version: 2, // 2: Prolific identifiers moved to links/
         app_check: appCheckStatus,
         started_at: serverTimestamp(),

@@ -192,6 +192,7 @@ eval(
     CP_SEQUENCE_POOL_SIZE,
     CP_TEST_BLOCKS_PER_SESSION,
     CP_SCHEMES,
+    CP_HOME_MAPPINGS,
     DEMO_KEYCAPS,
     INSTRUCTION_DEMO_ANCHOR,
     BREAK_SIDE_CUE_REMINDER,
@@ -216,6 +217,7 @@ const {
     CP_SEQUENCE_POOL_SIZE,
     CP_TEST_BLOCKS_PER_SESSION,
     CP_SCHEMES,
+    CP_HOME_MAPPINGS,
     DEMO_KEYCAPS,
     INSTRUCTION_DEMO_ANCHOR,
     BREAK_SIDE_CUE_REMINDER,
@@ -1284,6 +1286,67 @@ for (const id of Object.keys(CP_EXPECTED)) {
         testSession.every((b) => b.sequenceSlice === undefined),
         `${id}: no block claims a slice — one pool CSV is one whole block now`,
     );
+}
+
+section('home mapping — drawn from the participant id');
+
+{
+    const ids = Array.from({ length: 4000 }, (_, i) => `5f${(i * 7919).toString(16).padStart(22, '0')}`);
+    const right = ids.filter((id) => homeMappingFor(id, 'cp_stroop') === 'mov-right').length;
+    assert(
+        right > 1800 && right < 2200,
+        `about half of 4000 ids get 'mov-right' (${right})`,
+    );
+    assert(
+        ids.every((id) => homeMappingFor(id, 'cp_stroop') === homeMappingFor(id, 'cp_stroop')),
+        'the same id always gets the same mapping',
+    );
+    assert(
+        ids.every((id) => homeMappingFor(id, 'cp_prp') === 'mov-left'),
+        'PRP always gets mov-left, to match its task-tied test',
+    );
+    assert(
+        ids.every((id) => CP_HOME_MAPPINGS.includes(homeMappingFor(id, 'cp_taskswitch'))),
+        'every mapping is one of CP_HOME_MAPPINGS',
+    );
+
+    const fc = cpResolveScheme('fourcue_cse');
+    assert(cpSchemeForHomeMapping(fc, 'mov-left') === fc, "'mov-left' leaves the scheme as is");
+    assert(
+        cpSchemeForHomeMapping(cpResolveScheme('disjoint'), 'mov-right') === cpResolveScheme('disjoint'),
+        'the disjoint scheme ignores the home mapping',
+    );
+    const swapped = cpSchemeForHomeMapping(fc, 'mov-right');
+    assert(
+        swapped.keyMaps.mov[90] === 'i' && swapped.keyMaps.or[90] === 'w',
+        "'mov-right' puts flying on I/K and facing on W/S",
+    );
+    assert(fc.keyMaps.mov[90] === 'w', 'swapping does not modify the shared scheme descriptor');
+
+    for (const [build, name] of [
+        [cpBuildStroopTrainingSession, 'cp_stroop'],
+        [cpBuildTaskSwitchTrainingSession, 'cp_taskswitch'],
+    ]) {
+        const session = build('A', swapped);
+        const stage = (st) => session.find((b) => b.stage === st);
+        assert(
+            stage('S2').blockConfig.keyMaps.mov[90] === 'i' &&
+                /Right hand:\s+I = up/.test(stage('S2').instructions),
+            `${name} mov-right: S2 answers flying on the right hand, and says so`,
+        );
+        assert(
+            /Left hand:\s+W = up/.test(stage('S3').instructions),
+            `${name} mov-right: S3 answers facing on the left hand, and says so`,
+        );
+        assert(
+            stage('S7').blockConfig.keyMaps.mov[90] === 'i',
+            `${name} mov-right: S7 answers flying on the right hand`,
+        );
+        assert(
+            stage('S3c').blockConfig.varyHand === true,
+            `${name} mov-right: the hand still varies from S3c on`,
+        );
+    }
 }
 
 section('cpApplySweetPea — one drawn pool CSV per test block');
