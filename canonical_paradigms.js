@@ -389,7 +389,7 @@ function cpApplySweetPea(sessionArray, condition, sequenceIds, scheme) {
             blockId === 'cp_prp'
                 ? CP_PRP_INSTRUCTIONS(condTask, km, scheme)
                 : blockId === 'cp_stroop' || blockId === 'cp_stroop_crossed'
-                  ? CP_STROOP_INSTRUCTIONS(condTask, km)
+                  ? CP_STROOP_INSTRUCTIONS(condTask, km, scheme)
                   : null;
         // In a training session the first test block's copy is the preamble plus
         // the block's own screen. Swapping the screen for the condition's version
@@ -581,14 +581,22 @@ const cpTaskSwitchInstructions = (keyMaps = CP_DISJOINT_KEY_MAPS, scheme) => {
 // out, so it can't drift from the block; the target task's own keys are shown
 // (mov = A/D left hand, or = J/L right hand), and `false` = disjoint response set
 // makes cpKeyLine print the hand.
-const CP_STROOP_INSTRUCTIONS = (task, keyMaps = CP_DISJOINT_KEY_MAPS) => {
+const CP_STROOP_INSTRUCTIONS = (task, keyMaps = CP_DISJOINT_KEY_MAPS, scheme) => {
     const target = task === 'mov' ? 'FLYING' : 'FACING';
     const other = task === 'mov' ? 'FACING' : 'FLYING';
+    // Under the positional cue the target is answered on whichever hand the border's
+    // side picks, so both hands' keys are listed. Naming only the target's own keys
+    // would be wrong on about half the trials.
+    const keys = cpSchemeVocab(scheme).positional
+        ? `they are ${other}. The border's SIDE tells you which hand to use:\n` +
+          cpFourcueHandLines(keyMaps) +
+          '\n\n'
+        : `they are ${other}.\n` +
+          `  ${cpKeyLine(keyMaps[task], cpKeysAreShared(keyMaps))}\n\n`;
     return (
         `Interference block: the ${cpColorTask(target, task)} question only.\n\n` +
         `Respond to which way the birds are ${target}; ignore which way\n` +
-        `they are ${other}.\n` +
-        `  ${cpKeyLine(keyMaps[task], cpKeysAreShared(keyMaps))}\n\n` +
+        keys +
         INSTRUCTION_DEMO_ANCHOR +
         '\n\n' +
         'Press any key to begin.'
@@ -807,9 +815,15 @@ function cpTrainingInstructions(keyMaps, finalStage, scheme) {
     const secondMapNote = shared
         ? 'These are the SAME two keys you have just been using. That is on\n' +
           'purpose: both questions are answered with the same fingers.'
-        : 'These are DIFFERENT keys from the flying task, and you answer\n' +
-          'them with your other hand. Each question has its own two keys and\n' +
-          'they never swap.';
+        : vocab.positional
+          ? // From S3c the border's side picks the hand, so neither question keeps
+            // these keys for good; promising that they "never swap" would be false.
+            'These are DIFFERENT keys from the flying task, and for now you\n' +
+            'answer them with your other hand. Later, a border will tell you\n' +
+            'which hand to use.'
+          : 'These are DIFFERENT keys from the flying task, and you answer\n' +
+            'them with your other hand. Each question has its own two keys and\n' +
+            'they never swap.';
 
     // Cues are suppressed in S2/S3 (single-task pathway) and S3a/S3b (Stroop), so
     // no border shows during early training. The colored border is introduced at
@@ -1549,14 +1563,14 @@ function cpTestSessionFor(paradigm, condition = 'A', scheme) {
             return cpTestBlocks(
                 stamp(cpStroop),
                 96,
-                CP_STROOP_INSTRUCTIONS(condTask, km),
+                CP_STROOP_INSTRUCTIONS(condTask, km, scheme),
                 demo(CP_TEST_FINAL_STAGE.cp_stroop(condTask)),
             );
         case 'cp_stroop_crossed':
             return cpTestBlocks(
                 stamp(cpStroopCrossed),
                 108,
-                CP_STROOP_INSTRUCTIONS(condTask, km),
+                CP_STROOP_INSTRUCTIONS(condTask, km, scheme),
                 demo(CP_TEST_FINAL_STAGE.cp_stroop_crossed(condTask)),
             );
         default:
