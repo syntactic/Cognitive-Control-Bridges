@@ -20,15 +20,12 @@ def _(mo):
     - **Congruency is derived, and the rule differs by paradigm** — single-task compares
       target vs distractor; PRP compares T1 vs T2 target. Use the matching `tools` helper.
     """)
-    return
 
 
 @app.cell
 def _():
     import marimo as mo
-    import numpy as np
     import pandas as pd
-    import matplotlib.pyplot as plt
 
     import cp_analysis_tools as tools
 
@@ -39,6 +36,12 @@ def _():
 def _(tools):
     # Training rows stay in `combined` for the QC checks in A4. The analyses use `kept_test`,
     # the test rows of the sessions that pass QC.
+    # NOTE (pilot 2): to pool pilots, load each directory and tag a `pilot` column (or derive
+    #   it from the date in `started_at`) so every later table can be split P1 vs P2. The
+    #   per-session CSVs never include EXCLUDED_PIDS, even with `--all` (which only adds
+    #   partial runs), so they are missing 69ab872f and 69b04f7d, two of the three at-chance
+    #   completers. Only `firestore_export.json` has every session; load from it if A4 is to
+    #   make the exclusions itself.
     combined = tools.load_all()
     test = combined[combined.phase == "test"].copy()
     return combined, test
@@ -49,7 +52,6 @@ def _(mo):
     mo.md("""
     ## A · Load & select
     """)
-    return
 
 
 @app.cell
@@ -59,11 +61,14 @@ def _(mo):
 
     One row per session with its paradigm, condition, and trial counts by phase.
     """)
-    return
 
 
 @app.cell
 def _(combined, tools):
+    # NOTE: a training-funnel view would sit well beside this: for each (session, stage), the
+    #   number of trials, accuracy, and pass/fail, read off the last 16 outcomes (14/16; 12/16
+    #   on the dual-task stages S7 and PRP's S8). A stage that runs to 36 trials and ends short
+    #   of criterion is a strike, and a second strike ends the run.
     # TODO(you): build the inventory table.
     #   group `combined` by `source_file` (one session per file); for each, pull the scalar
     #   provenance columns (.iloc[0]) and count phase=='test' vs phase=='training' rows.
@@ -71,11 +76,12 @@ def _(combined, tools):
     grouped = combined.groupby("source_file")
     for _key, _item in grouped:
         print(tools.parse_experiment_condition(_key))
-        print("Training trials:",
-              (_item['phase'] == 'training').sum(),
-              "Testing trials:",
-              (_item['phase'] == 'test').sum())
-    return
+        print(
+            "Training trials:",
+            (_item["phase"] == "training").sum(),
+            "Testing trials:",
+            (_item["phase"] == "test").sum(),
+        )
 
 
 @app.cell
@@ -87,7 +93,6 @@ def _(mo):
     RTs, and wrong-hand presses are listed under `flags` but do not exclude anyone. PRP accuracy
     counts both responses, and its wrong-hand rate is blank because T1 and T2 use different hands.
     """)
-    return
 
 
 @app.cell
@@ -101,6 +106,14 @@ def _(combined, pd, test, tools):
     # same sessions. A floor of 0.85 would also drop crossed-Stroop sessions, whose low-coherence
     # targets are hard by design.
     ACCURACY_FLOOR = 0.65
+
+    # NOTE: split the wrong-hand rate by whether the cued hand is the task's home hand (mov ->
+    #   left, or -> right). Every at-chance session so far (two in P1, 6a200c79 in P2) is
+    #   ~0% wrong-hand on home trials and 80-98% on the others: following the task colour and
+    #   ignoring the side cue. That pattern says why the session failed; the floor only says
+    #   that it failed.
+    # NOTE: add per-block accuracy. 6a200c79 went 16/16 in S8, 62% in test block 1, then
+    #   ~35-50%: the drift starts after feedback is withdrawn, so no training gate catches it.
 
     # Diagnostic thresholds only. In this pilot they flag the same sessions as the floor.
     MAX_MISS_RATE = 0.05
@@ -148,7 +161,10 @@ def _(combined, pd, test, tools):
         return ", ".join(name for name, failed in checks.items() if failed)
 
     qc_table = pd.DataFrame(
-        [{"source_file": name, **_session_qc(session)} for name, session in combined.groupby("source_file")]
+        [
+            {"source_file": name, **_session_qc(session)}
+            for name, session in combined.groupby("source_file")
+        ]
     )
     qc_table["flags"] = qc_table.apply(_flags, axis=1)
     qc_table["keep"] = qc_table.reached_S8 & (qc_table.accuracy >= ACCURACY_FLOOR)
@@ -157,7 +173,7 @@ def _(combined, pd, test, tools):
     kept_test = test[test.source_file.isin(kept_sessions)]
 
     qc_table.sort_values(["cp_paradigm", "condition"]).round(3)
-    return kept_sessions, kept_test
+    return (kept_test,)
 
 
 @app.cell
@@ -165,7 +181,6 @@ def _(mo):
     mo.md("""
     ## B · Generic sanity checks
     """)
-    return
 
 
 @app.cell
@@ -176,17 +191,46 @@ def _(mo):
     The parameters each session actually ran, recovered from the trial rows: coherence by task,
     CSI, mean RSI, and SOA levels.
     """)
-    return
 
 
 @app.cell
-def _():
+def _(kept_test, pd):
     # TODO(you): config readback per session.
     #   coherence: `t1_target_coherence` grouped by `t1_task`
     #   CSI: `rt1_raw - rt1`, which should be one constant per session
     #   RSI: mean `iti` (sampled 400-600 per trial, so report the mean)
     #   SOA: unique non-null `soa`; only PRP's dual-task rows have one
-    return
+
+    def _coherence_by_cell(trials):
+        # Stroop and PRP have no coherence level (NaN). groupby drops NaN keys by default,
+        # so give them an explicit label instead of losing their rows.
+        levels = trials.target_coh_level.fillna("fixed")
+        cells = trials.groupby(["t1_task", levels]).t1_target_coherence.unique()
+        return " · ".join(
+            f"{task}/{level}: {'/'.join(f'{v:g}' for v in sorted(values))}"
+            for (task, level), values in cells.items()
+        )
+
+    def _get_config_from_session(session):
+        coherence_by_cell = _coherence_by_cell(session)
+        csi = (session["rt1_raw"] - session["rt1"]).dropna().round(3).unique()
+        rsi = session["iti"].mean()
+        soa = sorted(session["soa"].dropna().unique())
+
+        return {
+            "coherence_by_cell": coherence_by_cell,
+            "csi": csi,
+            "rsi": rsi,
+            "soa": soa,
+        }
+
+    config_df = pd.DataFrame(
+        [
+            {"source_file": name, **_get_config_from_session(session)}
+            for name, session in kept_test.groupby("source_file")
+        ]
+    )
+    config_df.sort_values(["source_file"])
 
 
 @app.cell
@@ -196,7 +240,6 @@ def _(mo):
 
     RT zero point, anticipations, misses, sub-floor RTs, and sequence-file reuse, per session.
     """)
-    return
 
 
 @app.cell
@@ -206,6 +249,7 @@ def _():
     #   applied inconsistently. `anticipations1` should be 0. `sequenceId` should differ across
     #   the 5 blocks, since a reused file means replayed trials.
     #   analyze_cp_taskswitch_asym.py `timing_and_keys` does this for a single session.
+    #   Expect two offsets, not one: 200 ms (the CSI) for single-task, 0 for PRP.
     return
 
 
@@ -217,7 +261,6 @@ def _(mo):
     Trial counts per level of task, hand, transition, coherence level, and congruency, by
     paradigm.
     """)
-    return
 
 
 @app.cell
@@ -238,7 +281,6 @@ def _(mo):
 
     Accuracy breakdown, correct-RT descriptives, and accuracy and correct RT by test block.
     """)
-    return
 
 
 @app.cell
@@ -253,7 +295,6 @@ def _(mo):
     mo.md("""
     ## C · RT distributions & trimming
     """)
-    return
 
 
 @app.cell
@@ -263,7 +304,6 @@ def _(mo):
 
     Histograms of correct `rt1` by paradigm, with the 200 ms floor marked.
     """)
-    return
 
 
 @app.cell
@@ -280,7 +320,6 @@ def _(mo):
 
     Correct trials only, trimmed at 3 SD of each session's own RT distribution.
     """)
-    return
 
 
 @app.cell
@@ -300,7 +339,6 @@ def _(mo):
     Effects are mean differences in correct, trimmed RT with bootstrap 95% CIs, shown next to
     accuracy for the same cells. Definitions follow `EXPERIMENT_OVERVIEW.md` §2–6.
     """)
-    return
 
 
 @app.cell
@@ -313,7 +351,6 @@ def _(mo):
     - Coherence effect (`cp_taskswitch` only)
     - Task transition × hand transition
     """)
-    return
 
 
 @app.cell
@@ -338,7 +375,6 @@ def _(mo):
     The usual finding is a larger cost for the easier task (Allport, Styles & Hsieh, 1994).
     Movement is the easy task in condition A and orientation in condition B.
     """)
-    return
 
 
 @app.cell
@@ -358,14 +394,14 @@ def _(mo):
 
     Congruency effect, RT(incongruent) − RT(congruent), per session and pooled.
     """)
-    return
 
 
 @app.cell
 def _():
     # TODO(you): congruency effect per cp_stroop session, then pooled.
-    #   Under four-cue the distractor maps to the other hand's keys, so this is dimension-level
-    #   interference without response competition. A small effect is plausible.
+    #   Under four-cue the distractor is scored against the other hand's keys, but both
+    #   dimensions were practised on both hands, so it can still pull toward a key on the cued
+    #   hand. Both kept sessions show a positive raw effect (+24 and +43 ms).
     return
 
 
@@ -378,7 +414,6 @@ def _(mo):
     coherence (pooled over distractor coherence), with the full target × distractor surface as a
     heatmap.
     """)
-    return
 
 
 @app.cell
@@ -397,7 +432,6 @@ def _(mo):
     RT2 by SOA, backward crosstalk (RT1 incongruent − congruent within each SOA), and
     cross-task congruency on RT2. Congruency here compares the T1 and T2 targets.
     """)
-    return
 
 
 @app.cell
@@ -407,6 +441,12 @@ def _():
     #   T1's processing time.
     #   Check `responseOrder` first: in the one PRP session it is 'T2-first' on 466 of 480 test
     #   trials, so rt1/rt2 may not reflect T1/T2 processing order.
+    #   Both pilot-2 PRP sessions answer T1 first (T2-first <= 1%), so they are the ones to
+    #   build this cell on. Also report grouping: the share of trials with
+    #   rt2 + soa - rt1 < 100 ms (Pashler & Johnston). P1's session is 100% grouped.
+    #   For cross-congruency, split accuracy2 as well as RT2: in S7 the dominant failure is
+    #   answering T2 with T1's direction (acc2 near 0 on incongruent trials, near 1 on
+    #   congruent).
     return
 
 
@@ -415,7 +455,6 @@ def _(mo):
     mo.md("""
     ## E · Cross-cutting
     """)
-    return
 
 
 @app.cell
@@ -425,7 +464,6 @@ def _(mo):
 
     Error rates for the same cells as each RT effect in D.
     """)
-    return
 
 
 @app.cell
@@ -443,7 +481,6 @@ def _(mo):
     Repeat-trial correct RT for the easy and hard task within each condition
     (`EXPERIMENT_OVERVIEW.md` §8.4).
     """)
-    return
 
 
 @app.cell
@@ -461,7 +498,6 @@ def _(mo):
 
     Headline effects with CIs, accuracy, and mean correct RT for each kept session.
     """)
-    return
 
 
 @app.cell
