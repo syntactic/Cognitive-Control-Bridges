@@ -35,6 +35,9 @@
 const CP_EASY = 0.8;
 const CP_HARD = 0.3;
 const CP_DISTRACTOR = 0.5; // bivalent distractor strength (Stroop/switching)
+const CP_ASYM_EASY = 0.85;
+const CP_ASYM_HARD = 0.35;
+const CP_PRP_COHERENCE = 0.95;
 const CP_STROOP_LEVELS = {
     // crossed-coherence Stroop levels
     low: 0.25,
@@ -142,8 +145,8 @@ const cpPRP = {
     sequenceType: 'Factorial',
     switchRate: 0,
     startTask: null,
-    // Fixed, comparable coherence for both tasks (per-task tunable if needed).
-    coherence: { target: { mov: CP_EASY, or: CP_EASY }, distractor: 0 },
+    // Fixed, high coherence for both tasks (per-task tunable if needed).
+    coherence: { target: { mov: CP_PRP_COHERENCE, or: CP_PRP_COHERENCE }, distractor: 0 },
     soa: { type: 'choice', value: 300, params: CP_PRP_SOA_LEVELS },
 };
 
@@ -183,7 +186,17 @@ const cpTaskSwitch = {
 // ============================================================
 // Same structure as #2 but the two tasks run at systematically different coherences
 // (one easy, one hard) => asymmetric switch costs. No target-level factor; coherence
-// is a fixed per-task value. CP_EASY_TASK (participant-counterbalanced) picks which.
+// is a fixed per-task value, and each feature keeps its own coherence when it appears
+// as the distractor. CP_EASY_TASK (participant-counterbalanced) picks which is easy.
+
+function cpAsymCoherence(condition = 'A') {
+    const easyTask = condition === 'B' ? 'or' : 'mov';
+    const perTask = {
+        mov: easyTask === 'mov' ? CP_ASYM_EASY : CP_ASYM_HARD,
+        or: easyTask === 'or' ? CP_ASYM_EASY : CP_ASYM_HARD,
+    };
+    return { target: perTask, distractor: { ...perTask } };
+}
 
 const cpTaskSwitchAsym = {
     ...CP_DEFAULTS,
@@ -196,13 +209,7 @@ const cpTaskSwitchAsym = {
     sequenceType: 'Factorial',
     switchRate: CP_SWITCH_RATE,
     startTask: null,
-    coherence: {
-        target: {
-            mov: CP_EASY_TASK === 'mov' ? CP_EASY : CP_HARD,
-            or: CP_EASY_TASK === 'or' ? CP_EASY : CP_HARD,
-        },
-        distractor: CP_DISTRACTOR,
-    },
+    coherence: cpAsymCoherence(CP_EASY_TASK === 'or' ? 'B' : 'A'),
 };
 
 // ============================================================
@@ -271,15 +278,12 @@ const cpStroopCrossed = {
 // in Stroop/PRP) is baked into the CSV per-trial, but cpApplySweetPea() still
 // has to pick matching instruction text from `condition` for cp_prp,
 // cp_stroop, cp_stroop_crossed (A = mov, B = or). Only the asymmetric
-// switcher's coherence config needs swapping for CSV mode: its CSV emits an
-// already-resolved target_coh_level, so it needs a level-keyed table instead
-// of the per-task one.
+// switcher's coherence config needs swapping for CSV mode: its CSV emits
+// condition-dependent target_coh_level labels, and each feature's distractor
+// coherence follows the condition's easy/hard assignment.
 
 const CP_CSV_COHERENCE_OVERRIDES = {
-    cp_taskswitch_asym: {
-        target: { easy: CP_EASY, hard: CP_HARD },
-        distractor: CP_DISTRACTOR,
-    },
+    cp_taskswitch_asym: (condition) => cpAsymCoherence(condition),
 };
 
 // How many sequence ids exist per paradigm per condition, i.e. the highest NNN in
@@ -366,7 +370,9 @@ function cpApplySweetPea(sessionArray, condition, sequenceIds, scheme) {
         // Training stages are generated live and have no CSV.
         if (blockDef.phase === 'training') return blockDef;
         const blockId = blockDef.blockConfig.blockId;
-        const override = CP_CSV_COHERENCE_OVERRIDES[blockId];
+        const overrideEntry = CP_CSV_COHERENCE_OVERRIDES[blockId];
+        const override =
+            typeof overrideEntry === 'function' ? overrideEntry(condition) : overrideEntry;
         const sequenceId = sequenceIds[testBlockIndex++];
         const blockConfig = {
             ...blockDef.blockConfig,
@@ -523,7 +529,8 @@ const CP_PRP_INSTRUCTIONS = (t1Task, keyMaps = CP_DISJOINT_KEY_MAPS, scheme) => 
         stimulusStory +
         '\n' +
         'The gap between the two varies, and can be very short.\n' +
-        'Answer them in that order, even if you work out\n' +
+        'Answer the first question as soon as you know it, without waiting\n' +
+        'for the second. Answer them in that order, even if you work out\n' +
         'the second one early. Be fast but accurate.\n\n' +
         'Press any key to begin.'
     );
@@ -948,7 +955,8 @@ function cpTrainingInstructions(keyMaps, finalStage, scheme) {
         'Every trial now asks BOTH questions. One border appears, then a\n' +
         'second border shortly after, each asking its own question.\n\n' +
         'Answer the question whose border appeared FIRST, then the other\n' +
-        'one, even if you work out the second answer early.\n\n' +
+        'one, even if you work out the second answer early. Answer the first\n' +
+        'question as soon as you know it, without waiting for the second.\n\n' +
         bothLines +
         '\n\n' +
         'The gap between the two borders starts long and gets shorter.\n\n' +
@@ -1489,8 +1497,8 @@ const CP_TEST_BLOCK_PREAMBLE =
 // exclusion rule and must mean "hasn't learned the mapping", not "finds 0.3
 // coherence hard". Full-range exposure is S6's job (it gets each test block's
 // coherence table verbatim). cp_taskswitch_asym's hard task has no easy level in
-// the test, so it ramps to CP_EASY all the same and meets CP_HARD first at S6,
-// as cp_taskswitch's hard trials do.
+// the test, so it ramps to CP_EASY (0.8) all the same and meets CP_ASYM_HARD
+// (0.35) first at S6, as cp_taskswitch's hard trials meet CP_HARD first at S6.
 //
 // Training also runs bivalent stimuli for all five paradigms, including
 // cp_prp whose test block is univalent — so its S5/S6 use CP_DISTRACTOR. A
@@ -1552,13 +1560,18 @@ function cpTestSessionFor(paradigm, condition = 'A', scheme) {
                 cpTaskSwitchInstructions(km, scheme),
                 demo(CP_TEST_FINAL_STAGE.cp_taskswitch()),
             );
-        case 'cp_taskswitch_asym':
+        case 'cp_taskswitch_asym': {
+            const asymConfig =
+                condition === (CP_EASY_TASK === 'or' ? 'B' : 'A')
+                    ? cpTaskSwitchAsym
+                    : { ...cpTaskSwitchAsym, coherence: cpAsymCoherence(condition) };
             return cpTestBlocks(
-                stamp(cpTaskSwitchAsym),
+                stamp(asymConfig),
                 96,
                 cpTaskSwitchInstructions(km, scheme),
                 demo(CP_TEST_FINAL_STAGE.cp_taskswitch_asym()),
             );
+        }
         case 'cp_stroop':
             return cpTestBlocks(
                 stamp(cpStroop),
@@ -1728,27 +1741,19 @@ function cpBuildTaskSwitchTrainingSession(condition = 'A', scheme) {
 }
 
 function cpBuildTaskSwitchAsymTrainingSession(condition = 'A', scheme) {
-    const easyTask = condition === 'B' ? 'or' : 'mov';
-    const targetCoherence = {
-        mov: easyTask === 'mov' ? CP_EASY : CP_HARD,
-        or: easyTask === 'or' ? CP_EASY : CP_HARD,
-    };
     const coherence =
-        condition === 'A'
+        condition === (CP_EASY_TASK === 'or' ? 'B' : 'A')
             ? cpTaskSwitchAsym.coherence
-            : {
-                  target: targetCoherence,
-                  distractor: CP_DISTRACTOR,
-              };
+            : cpAsymCoherence(condition);
     return cpBuildTrainingSession({
         blockIdPrefix: 'tsa_train',
         s7T1Task: cpConditionT1Task(condition),
         keyMaps: scheme ? scheme.keyMaps : CP_DISJOINT_KEY_MAPS,
         rso: 'disjoint',
         scheme,
-        // Not targetCoherence (see the judgment-call note above): ramping the hard task
-        // to CP_HARD from S2 cost asym most of its strikes before any switching in both
-        // pilots.
+        // Not the asymmetric test coherences: S2-S4 stay at the shared 0.8 (CP_EASY)
+        // because ramping the hard task to test levels from S2 cost asym most of
+        // its strikes before any switching in earlier pilots.
         rampTarget: { mov: CP_EASY, or: CP_EASY },
         trainingDistractor: CP_DISTRACTOR,
         testCoherence: coherence,

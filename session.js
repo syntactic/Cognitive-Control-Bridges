@@ -11,19 +11,17 @@ const Session = (() => {
     let isRunning = false;
     let canvasContainer = null;
 
-    // Idle-abort budget for a single instruction screen. Set per session from
+    // Idle budget for a single instruction screen. Set per session from
     // options.instructionTimeoutMs (index.html hands participants DEFAULT; dev and
     // test runs pass 0 = disabled). Populated once in runSession, read by runBlock.
-    // abortInfo records why a session ended early.
+    // abortInfo records why a session ended early (e.g. key_check_timeout).
     //
-    // A screen left idle past the budget is a strike, not an immediate abort
-    // (Sebastian, 09-04 l.115: "just advance it"). Only TRAINING screens count,
-    // and only MAX_INSTRUCTION_TIMEOUTS of them ends the session — a participant
-    // who reached the test phase keeps all their data no matter how long they idle
-    // a test screen. Failing a training stage never ends the run: Prolific pays a flat
-    // reward either way, so exclusion is decided after the fact (10-16 call).
+    // A training instruction screen left idle past the budget advances into the
+    // block anyway, just like test screens, while counting instructionTimeouts on
+    // the session record for post-hoc exclusion. Failing a training stage never ends
+    // the run either: Prolific pays a flat reward, so exclusion is decided after
+    // the fact.
     const DEFAULT_INSTRUCTION_TIMEOUT_MS = 120000; // 2 minutes per screen
-    const MAX_INSTRUCTION_TIMEOUTS = 3;
     let instructionTimeoutMs = 0;
     let instructionTimeouts = 0; // training screens left idle so far this session
     let abortInfo = null;
@@ -165,9 +163,9 @@ const Session = (() => {
     /**
      * Show an instruction/break screen and wait for a keypress to continue.
      * Resolves 'continue' on a keypress. If timeoutMs > 0 and the screen is left
-     * open that long with no keypress, resolves 'timeout' instead — the caller
-     * (runBlock) then aborts the session. timeoutMs 0 keeps the old behavior
-     * (press-any-key only), which is what dev and headless test runs pass.
+     * open that long with no keypress, resolves 'timeout' instead so the caller
+     * can advance the run (and count training timeouts). timeoutMs 0 keeps the
+     * press-any-key-only behavior, which is what dev and headless test runs pass.
      */
     function showInstructions(text, demo = null, timeoutMs = 0) {
         return new Promise((resolve) => {
@@ -514,7 +512,6 @@ const Session = (() => {
         if (uploadActive) {
             try {
                 await window.dataStore.startSession(options);
-                window.dataStore.startPoh?.();
             } catch (e) {
                 // A failed session-doc write must not stop the experiment. saveBlock needs
                 // that doc, so upload is switched off for the rest of the run.
@@ -1047,27 +1044,10 @@ const Session = (() => {
         if (instructions) {
             const status = await showInstructions(instructions, demo, instructionTimeoutMs);
             if (status === 'timeout' && blockDef.isTraining) {
-                // A training screen left idle is a strike. On the third, abort:
-                // record why and stop the run (isRunning=false makes runSession skip
-                // this block's break/upload and the final debrief and show the abort
-                // screen instead — no trials ran, so nothing to log). Before the
-                // third, fall through and start the block anyway ("just advance it").
+                // Count idle training screens on the session doc for exclusion, then
+                // fall through and start the block anyway (same as test screens).
                 instructionTimeouts += 1;
-                if (instructionTimeouts >= MAX_INSTRUCTION_TIMEOUTS) {
-                    abortInfo = {
-                        reason: 'instruction_timeout',
-                        stage: blockDef.stage ?? null,
-                        blockId: blockConfig.blockId ?? null,
-                        blockOrder,
-                        timeouts: instructionTimeouts,
-                    };
-                    isRunning = false;
-                    return;
-                }
             }
-            // A test-phase timeout (status === 'timeout' && !isTraining) is not a
-            // strike and never aborts — it just advances into the block, keeping the
-            // data of a participant who already made it to the test phase.
         }
 
         // The instruction screen breaks the trial rhythm, so the first trial of
@@ -1471,9 +1451,19 @@ const Session = (() => {
             // overwriteCoherence would be injected into later blocks as a coherence.
             const blockStartIdx = allTrialData.length;
             const blockDef = sessionDef[b];
+            const prevTimeouts = instructionTimeouts;
             const blockResult = await runBlock(blockDef, b + 1);
-            // An idle-timeout abort inside runBlock: stop before this block's break
-            // and upload (no trials ran) and fall through to the abort screen below.
+            if (
+                uploadActive &&
+                instructionTimeouts > prevTimeouts &&
+                window.dataStore.recordInstructionTimeouts
+            ) {
+                try {
+                    await window.dataStore.recordInstructionTimeouts(instructionTimeouts);
+                } catch (e) {
+                    console.warn('Data upload: recordInstructionTimeouts failed.', e);
+                }
+            }
             if (abortInfo) break;
             if (blockDef.runQuest) {
                 questCoherences[blockDef.blockConfig.startTask] = blockResult;
@@ -1696,6 +1686,7 @@ const Session = (() => {
         getData: () => allTrialData,
         getTrainingLog: () => trainingLog,
         getAbortInfo: () => abortInfo,
+        getInstructionTimeouts: () => instructionTimeouts,
         DEFAULT_INSTRUCTION_TIMEOUT_MS,
     };
 })();

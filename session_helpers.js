@@ -548,11 +548,18 @@ function classifyDualTaskError(trialData) {
  * @param {number} stimulusOnset - imperative stimulus onset, in the same
  *   canvas-local ms as kp.time; the RT zero point. Not the go-signal onset: since
  *   the CSI fix, go opens with the cue, csi ms before the stimulus.
+ * @param {number} [deadline=Infinity] - end of the response window in canvas-local ms;
+ *   presses after this timestamp count as no answer (miss).
  * @returns {{ rt, rt_raw, accuracy, consumedCount, anticipations }}
  *   consumedCount: presses processed up to and including the first correct one;
  *   the identical-RSO path uses it to split the stream for T2.
  */
-function extractSingleStreamResponse(keyPresses, stimulusOnset, acceptFirstResponse) {
+function extractSingleStreamResponse(
+    keyPresses,
+    stimulusOnset,
+    acceptFirstResponse,
+    deadline = Infinity,
+) {
     let rt_raw = null;
     let accuracy = 'miss';
     let hadError = false;
@@ -561,6 +568,9 @@ function extractSingleStreamResponse(keyPresses, stimulusOnset, acceptFirstRespo
 
     for (let i = 0; i < keyPresses.length; i++) {
         const kp = keyPresses[i];
+        if (kp.time > deadline) {
+            continue;
+        }
         consumedCount = i + 1;
         if (kp.time < stimulusOnset) {
             anticipations++;
@@ -611,22 +621,47 @@ function extractResponse(data, trial, seConfig) {
 
     const t1Onset = trial.meta.t1_stim_onset;
     const t2Onset = trial.meta.t2_stim_onset;
+    const seParams = trial.seParams || {};
+    const t1Deadline =
+        seParams.start_go_1 != null && seParams.dur_go_1 != null
+            ? seParams.start_go_1 + seParams.dur_go_1
+            : Infinity;
+    const t2Deadline =
+        seParams.start_go_2 != null && seParams.dur_go_2 != null
+            ? seParams.start_go_2 + seParams.dur_go_2
+            : Infinity;
 
     if (keyMap) {
         // Disjoint RSO: split keypresses by key set, extract independently
         const t1Presses = keyPresses.filter((kp) => keyMap.task1Keys.includes(kp.key));
         const t2Presses = keyPresses.filter((kp) => keyMap.task2Keys.includes(kp.key));
-        t1Result = extractSingleStreamResponse(t1Presses, t1Onset, seConfig.acceptFirstResponse);
-        t2Result = extractSingleStreamResponse(t2Presses, t2Onset, seConfig.acceptFirstResponse);
+        t1Result = extractSingleStreamResponse(
+            t1Presses,
+            t1Onset,
+            seConfig.acceptFirstResponse,
+            t1Deadline,
+        );
+        t2Result = extractSingleStreamResponse(
+            t2Presses,
+            t2Onset,
+            seConfig.acceptFirstResponse,
+            t2Deadline,
+        );
     } else {
         // Identical RSO or single-task: temporal ordering
-        t1Result = extractSingleStreamResponse(keyPresses, t1Onset, seConfig.acceptFirstResponse);
+        t1Result = extractSingleStreamResponse(
+            keyPresses,
+            t1Onset,
+            seConfig.acceptFirstResponse,
+            t1Deadline,
+        );
         if (isDualTask) {
             const remaining = keyPresses.slice(t1Result.consumedCount);
             t2Result = extractSingleStreamResponse(
                 remaining,
                 t2Onset,
                 seConfig.acceptFirstResponse,
+                t2Deadline,
             );
         }
     }

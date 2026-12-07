@@ -2549,6 +2549,59 @@ const rcLvl = resolveCoherence(
     'high',
 );
 assert(rcLvl.ch1_task === 0.45 && rcLvl.ch1_distractor === 0.7, 'leveled target/distractor');
+// 2c. task-keyed distractor resolves by the non-cued feature
+const rcAsymPerFeature = {
+    target: { mov: 0.85, or: 0.35 },
+    distractor: { mov: 0.85, or: 0.35 },
+};
+const rcAsymMov = resolveCoherence(rcAsymPerFeature, 'mov', null, false, null, null);
+assert(
+    rcAsymMov.ch1_task === 0.85 && rcAsymMov.ch1_distractor === 0.35 && rcAsymMov.ch2_task === 0,
+    'task-keyed distractor on mov trial uses or coherence',
+);
+const rcAsymOr = resolveCoherence(rcAsymPerFeature, 'or', null, false, null, null);
+assert(
+    rcAsymOr.ch1_task === 0.35 && rcAsymOr.ch1_distractor === 0.85 && rcAsymOr.ch2_task === 0,
+    'task-keyed distractor on or trial uses mov coherence',
+);
+// 2d. existing non-task-keyed distractor configs remain unchanged
+const rcTaskSwitch = {
+    target: { mov: { easy: 0.8, hard: 0.3 }, or: { easy: 0.8, hard: 0.3 } },
+    distractor: 0.5,
+};
+const rcTsMov = resolveCoherence(rcTaskSwitch, 'mov', null, false, 'hard', null);
+const rcTsOr = resolveCoherence(rcTaskSwitch, 'or', null, false, 'easy', null);
+assert(
+    rcTsMov.ch1_task === 0.3 &&
+        rcTsMov.ch1_distractor === 0.5 &&
+        rcTsOr.ch1_task === 0.8 &&
+        rcTsOr.ch1_distractor === 0.5,
+    'task-then-level target with scalar distractor unchanged',
+);
+const rcStroopScalar = resolveCoherence(
+    { target: 0.8, distractor: 0.5 },
+    'or',
+    null,
+    false,
+    null,
+    null,
+);
+assert(
+    rcStroopScalar.ch1_task === 0.8 && rcStroopScalar.ch1_distractor === 0.5,
+    'scalar target and scalar distractor unchanged',
+);
+const rcStroopCrossed = resolveCoherence(
+    { target: { low: 0.25, mid: 0.45, high: 0.7 }, distractor: { low: 0.25, mid: 0.45, high: 0.7 } },
+    'or',
+    null,
+    false,
+    'low',
+    'mid',
+);
+assert(
+    rcStroopCrossed.ch1_task === 0.25 && rcStroopCrossed.ch1_distractor === 0.45,
+    'level-keyed distractor unchanged on or trial',
+);
 // 3. legacy task-indexed { mov, or }
 const rcLegacy = resolveCoherence({ mov: 0.3, or: 0.7 }, 'mov', 'or', true, null, null);
 assert(

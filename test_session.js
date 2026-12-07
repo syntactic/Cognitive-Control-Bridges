@@ -1346,6 +1346,65 @@ assert(stAfrRes.accuracy1 === 'error', 'single-task acceptFirst: error on first 
 assert(stAfrRes.rt1_raw === 400, 'single-task acceptFirst: rt_raw from wrong press');
 assert(stAfrRes.rt1 === 200, 'single-task acceptFirst: rt1 = 400 - 200');
 
+section('extractSingleStreamResponse & extractResponse — response window deadline');
+
+const dlMiss = extractSingleStreamResponse(
+    [{ key: 'a', time: 2201, isCorrect: false }],
+    200,
+    true,
+    2200,
+);
+assert(dlMiss.accuracy === 'miss' && dlMiss.rt === null, 'press after deadline is scored as miss');
+
+const dlExact = extractSingleStreamResponse(
+    [{ key: 'a', time: 2200, isCorrect: true }],
+    200,
+    true,
+    2200,
+);
+assert(
+    dlExact.accuracy === 'correct' && dlExact.rt === 2000,
+    'press exactly at deadline is still accepted',
+);
+
+const stTimedTrial = {
+    ...stTrial,
+    seParams: { start_go_1: 0, dur_go_1: 2200 },
+};
+const stLateRes = extractResponse(
+    { keyPresses: [{ key: 'a', time: 2205, isCorrect: false }] },
+    stTimedTrial,
+    stAfrConfig,
+);
+assert(
+    stLateRes.accuracy1 === 'miss' && stLateRes.rt1 === null,
+    'single-task press after go1 window is scored as miss',
+);
+
+const dtTimedTrial = {
+    ...dtTrial,
+    meta: { ...dtTrial.meta, t1_stim_onset: 0, t2_stim_onset: 600 },
+    seParams: { start_go_1: 0, dur_go_1: 2000, start_go_2: 600, dur_go_2: 2000 },
+};
+const dtLateT1Res = extractResponse(
+    {
+        keyPresses: [
+            { key: 'a', time: 2150, isCorrect: false },
+            { key: 'j', time: 2300, isCorrect: true },
+        ],
+    },
+    dtTimedTrial,
+    disjointSEConfig,
+);
+assert(
+    dtLateT1Res.accuracy1 === 'miss' && dtLateT1Res.rt1 === null,
+    'PRP T1 press after T1 window is scored as T1 miss',
+);
+assert(
+    dtLateT1Res.accuracy2 === 'correct' && dtLateT1Res.rt2 === 1700,
+    'PRP T2 press inside T2 window is still scored',
+);
+
 // ============================================================
 
 section('extractAlternatingResponse — acceptFirstResponse: error on first press');
