@@ -529,9 +529,8 @@ const CP_PRP_INSTRUCTIONS = (t1Task, keyMaps = CP_DISJOINT_KEY_MAPS, scheme) => 
         stimulusStory +
         '\n' +
         'The gap between the two varies, and can be very short.\n' +
-        'Answer the first question as soon as you know it, without waiting\n' +
-        'for the second. Answer them in that order, even if you work out\n' +
-        'the second one early. Be fast but accurate.\n\n' +
+        'Answer the first as soon as you know it, without waiting for the\n' +
+        'second. Answer them in order, even if you know the second early.\n\n' +
         'Press any key to begin.'
     );
 };

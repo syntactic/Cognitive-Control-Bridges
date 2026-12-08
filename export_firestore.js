@@ -31,6 +31,7 @@ const CSV_COLUMNS = [
     'paradigm',
     'condition',
     'home_mapping',
+    'instruction_timeouts',
     'started_at',
     'blockOrder',
     'blockId',
@@ -350,6 +351,7 @@ async function main() {
                     t.condition = s.condition || '';
                     // Sessions from before the field existed all had flying on the left.
                     t.home_mapping = s.home_mapping || 'mov-left';
+                    t.instruction_timeouts = s.instruction_timeouts ?? 0;
                     t.paradigm = t.paradigm || s.paradigm || '';
                     t.started_at = s.started_at?.toDate?.()
                         ? s.started_at.toDate().toISOString()
