@@ -18,21 +18,21 @@
     const DEV_MODE = params.has('dev') && params.get('dev') !== 'false';
     window.DEV_MODE = DEV_MODE;
 
+    const controls = document.querySelector('.controls');
+    const info = document.querySelector('.info');
+
     if (!DEV_MODE) {
-        // Not a dev: hide the whole dev toolbar (dropdown, condition, participant id,
-        // Start, Stop, Abridged, Export). A real participant's session auto-launches
-        // from index.html into the consent screen; a param-less visitor gets the
-        // blank page (index.html renderBlank). Inline display beats the
-        // `.controls { display: flex }` author rule (which would override the
-        // `[hidden]` attribute), so set style.display directly.
-        const controls = document.querySelector('.controls');
-        if (controls) controls.style.display = 'none';
-        // The .info hint is a dev aid too; hide it so it doesn't sit under the
-        // canvas for a participant's whole session.
-        const info = document.querySelector('.info');
-        if (info) info.style.display = 'none';
+        // Not a dev: remove the whole dev toolbar (dropdown, condition, participant id,
+        // Start, Stop, Abridged, Export) and the .info hint from the DOM so a real
+        // participant run never renders or exposes them. CSS already hides both before
+        // this script runs.
+        if (controls) controls.remove();
+        if (info) info.remove();
         return;
     }
+
+    if (controls) controls.style.display = 'flex';
+    if (info) info.style.display = 'block';
 
     // Dev run: make it unmistakable so a dev session is never taken for real data.
     console.log(

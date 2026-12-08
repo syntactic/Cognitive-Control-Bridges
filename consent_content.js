@@ -31,13 +31,9 @@ physical keyboard.</p>
 and whether each response was correct, along with the study condition you were assigned
 to. We also take your age from your Prolific profile to describe the study sample. We do
 <strong>not</strong> collect your name or any other personal details.</p>
-<p>To keep automated bots out of the study, two services check the browser you use.
-Google reCAPTCHA evaluates technical information about your browser and device. Proof of
-Human, a bot-detection service, records how you interact with the page while you take
-part: the timing of your key presses, your mouse movements, clicks and scrolling. It also
-records technical information about your browser and device (a device fingerprint) and
-your IP address, and it sets a cookie. Proof of Human does not receive your Prolific ID
-or your name. Both checks start only after you agree below.</p>
+<p>To keep automated bots out of the study, Google reCAPTCHA evaluates technical
+information about your browser and device. This check starts only after you agree
+below.</p>
 
 <h3 style="${CONSENT_HEADING_STYLE}">4. Are there any risks or benefits?</h3>
 <p>This is an ordinary computer task and carries no risks beyond those of normal screen
@@ -59,10 +55,8 @@ and are handled in line with the EU General Data Protection Regulation (GDPR). T
 stored under a random study code, not under your name or Prolific ID. Your Prolific ID is
 kept separately, with restricted access, only to handle payment and to check data
 quality. That link is then deleted and the remaining data are anonymous.</p>
-<p>Google (reCAPTCHA) and Proof of Human process the bot-check data on their own servers,
-which may be outside the European Union. The Proof of Human score is recorded to help us
-judge data quality. It never leads to an automatic decision about you and does not change
-your payment; any flag is reviewed by a member of the research team.</p>
+<p>Google (reCAPTCHA) processes the bot-check data on its own servers, which may be outside
+the European Union.</p>
 <p>The anonymized data, and analyses derived from it, may be shared in a public research
 repository under a Creative Commons Attribution (CC BY 3.0) license. Data are retained for
 at least 10 years in line with good scientific practice. You have the right to access,
@@ -91,8 +85,8 @@ the study team at
   <li>you agree that your task responses, and your age from your Prolific profile, are
       stored and analyzed as described, on a secured server in the EU, and that your
       Prolific ID is kept separately for payment and data-quality checks;</li>
-  <li>you agree that Google reCAPTCHA and Proof of Human check your browser and how you
-      interact with the page, as described in section 3;</li>
+  <li>you agree that Google reCAPTCHA checks your browser and device, as described in
+      section 3;</li>
   <li>you agree that your data may be published in anonymized form, from which you can
       no longer be identified, under a Creative Commons Attribution (CC BY 3.0) license;</li>
   <li>you understand that once your data are anonymized, they can no longer be deleted on

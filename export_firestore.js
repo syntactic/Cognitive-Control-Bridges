@@ -30,6 +30,8 @@ const CSV_COLUMNS = [
     'study_id',
     'paradigm',
     'condition',
+    'home_mapping',
+    'instruction_timeouts',
     'started_at',
     'blockOrder',
     'blockId',
@@ -347,6 +349,9 @@ async function main() {
                     t.prolific_pid = s.prolific_pid || '';
                     t.study_id = s.study_id || '';
                     t.condition = s.condition || '';
+                    // Sessions from before the field existed all had flying on the left.
+                    t.home_mapping = s.home_mapping || 'mov-left';
+                    t.instruction_timeouts = s.instruction_timeouts ?? 0;
                     t.paradigm = t.paradigm || s.paradigm || '';
                     t.started_at = s.started_at?.toDate?.()
                         ? s.started_at.toDate().toISOString()

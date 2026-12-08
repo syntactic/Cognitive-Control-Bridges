@@ -192,6 +192,7 @@ eval(
     CP_SEQUENCE_POOL_SIZE,
     CP_TEST_BLOCKS_PER_SESSION,
     CP_SCHEMES,
+    CP_HOME_MAPPINGS,
     DEMO_KEYCAPS,
     INSTRUCTION_DEMO_ANCHOR,
     BREAK_SIDE_CUE_REMINDER,
@@ -216,6 +217,7 @@ const {
     CP_SEQUENCE_POOL_SIZE,
     CP_TEST_BLOCKS_PER_SESSION,
     CP_SCHEMES,
+    CP_HOME_MAPPINGS,
     DEMO_KEYCAPS,
     INSTRUCTION_DEMO_ANCHOR,
     BREAK_SIDE_CUE_REMINDER,
@@ -1286,6 +1288,67 @@ for (const id of Object.keys(CP_EXPECTED)) {
     );
 }
 
+section('home mapping — drawn from the participant id');
+
+{
+    const ids = Array.from({ length: 4000 }, (_, i) => `5f${(i * 7919).toString(16).padStart(22, '0')}`);
+    const right = ids.filter((id) => homeMappingFor(id, 'cp_stroop') === 'mov-right').length;
+    assert(
+        right > 1800 && right < 2200,
+        `about half of 4000 ids get 'mov-right' (${right})`,
+    );
+    assert(
+        ids.every((id) => homeMappingFor(id, 'cp_stroop') === homeMappingFor(id, 'cp_stroop')),
+        'the same id always gets the same mapping',
+    );
+    assert(
+        ids.every((id) => homeMappingFor(id, 'cp_prp') === 'mov-left'),
+        'PRP always gets mov-left, to match its task-tied test',
+    );
+    assert(
+        ids.every((id) => CP_HOME_MAPPINGS.includes(homeMappingFor(id, 'cp_taskswitch'))),
+        'every mapping is one of CP_HOME_MAPPINGS',
+    );
+
+    const fc = cpResolveScheme('fourcue_cse');
+    assert(cpSchemeForHomeMapping(fc, 'mov-left') === fc, "'mov-left' leaves the scheme as is");
+    assert(
+        cpSchemeForHomeMapping(cpResolveScheme('disjoint'), 'mov-right') === cpResolveScheme('disjoint'),
+        'the disjoint scheme ignores the home mapping',
+    );
+    const swapped = cpSchemeForHomeMapping(fc, 'mov-right');
+    assert(
+        swapped.keyMaps.mov[90] === 'i' && swapped.keyMaps.or[90] === 'w',
+        "'mov-right' puts flying on I/K and facing on W/S",
+    );
+    assert(fc.keyMaps.mov[90] === 'w', 'swapping does not modify the shared scheme descriptor');
+
+    for (const [build, name] of [
+        [cpBuildStroopTrainingSession, 'cp_stroop'],
+        [cpBuildTaskSwitchTrainingSession, 'cp_taskswitch'],
+    ]) {
+        const session = build('A', swapped);
+        const stage = (st) => session.find((b) => b.stage === st);
+        assert(
+            stage('S2').blockConfig.keyMaps.mov[90] === 'i' &&
+                /Right hand:\s+I = up/.test(stage('S2').instructions),
+            `${name} mov-right: S2 answers flying on the right hand, and says so`,
+        );
+        assert(
+            /Left hand:\s+W = up/.test(stage('S3').instructions),
+            `${name} mov-right: S3 answers facing on the left hand, and says so`,
+        );
+        assert(
+            stage('S7').blockConfig.keyMaps.mov[90] === 'i',
+            `${name} mov-right: S7 answers flying on the right hand`,
+        );
+        assert(
+            stage('S3c').blockConfig.varyHand === true,
+            `${name} mov-right: the hand still varies from S3c on`,
+        );
+    }
+}
+
 section('cpApplySweetPea — one drawn pool CSV per test block');
 
 // With no assignment table, the draw exists only in the output CSV, and two
@@ -1404,8 +1467,8 @@ assert(
 );
 
 // Asym task switching trains like cp_taskswitch: both tasks ramp to the easy level
-// (0.8) in S2-S4, and the hard task's 0.3 first appears at S6. Under condition B, mov
-// is the hard task.
+// (0.8) in S2-S4, and the test coherences (0.85 / 0.35, per-feature distractor) first
+// appear at S6. Under condition B, mov is the hard task.
 const tsaB = cpBuildTaskSwitchAsymTrainingSession('B');
 const tsaBStage = (stage) => tsaB.find((b) => b.stage === stage);
 assert(
@@ -1422,17 +1485,21 @@ assert(
         tsaBStage('S4').blockConfig.coherenceRamp.to.or === 0.8,
     'Asym switching condition B S4: both tasks ramp to the easy level',
 );
-// S6 and S8 keep the paradigm's test coherence: the condition's easy task at 0.8, its
-// hard task at 0.3 (what the condition's pool CSVs label easy/hard per task).
+// S6 and S8 keep the paradigm's test coherence: the condition's easy task at 0.85, its
+// hard task at 0.35, and each feature keeps its own coherence as the distractor.
 for (const condition of ['A', 'B']) {
     const session = cpBuildTaskSwitchAsymTrainingSession(condition);
     const hard = condition === 'B' ? 'mov' : 'or';
     const easy = hard === 'mov' ? 'or' : 'mov';
     for (const stage of ['S6', 'S8']) {
-        const { target } = session.find((b) => b.stage === stage).blockConfig.coherence;
+        const { target, distractor } = session.find((b) => b.stage === stage).blockConfig.coherence;
         assert(
-            target[hard] === 0.3 && target[easy] === 0.8,
-            `Asym switching condition ${condition} ${stage}: runs the test coherence (${hard} hard)`,
+            target[hard] === 0.35 && target[easy] === 0.85,
+            `Asym switching condition ${condition} ${stage}: runs the test target coherence (${hard} hard 0.35, ${easy} easy 0.85)`,
+        );
+        assert(
+            distractor[hard] === 0.35 && distractor[easy] === 0.85,
+            `Asym switching condition ${condition} ${stage}: distractor keeps each feature's coherence`,
         );
     }
     assert(
@@ -1441,9 +1508,11 @@ for (const condition of ['A', 'B']) {
     );
 }
 assert(
-    tsaBStage('S8').blockConfig.coherence.target.mov === 0.3 &&
-        tsaBStage('S8').blockConfig.coherence.target.or === 0.8,
-    'Asym switching condition B S8: coherence has mov hard and or easy',
+    tsaBStage('S8').blockConfig.coherence.target.mov === 0.35 &&
+        tsaBStage('S8').blockConfig.coherence.target.or === 0.85 &&
+        tsaBStage('S8').blockConfig.coherence.distractor.mov === 0.35 &&
+        tsaBStage('S8').blockConfig.coherence.distractor.or === 0.85,
+    'Asym switching condition B S8: coherence has mov hard (0.35) and or easy (0.85) for target and distractor',
 );
 
 // cpApplySweetPea: when passed a training session with condition 'B', rebuilds the training stages for condition B.
@@ -1610,6 +1679,164 @@ assert(
     CP_TEST_SESSIONS.cp_prp[0].blockConfig.coherence.distractor === 0,
     "cp_prp's own test block really is univalent, so bivalence is training-only there",
 );
+
+// Pin every training stage and test block coherence for both conditions of
+// cp_taskswitch_asym and cp_prp, plus S7 (0.95) and unchanged coherences in the
+// remaining three paradigms.
+for (const condition of ['A', 'B']) {
+    const scheme = CP_SCHEMES.fourcue_cse;
+    const asymSess = cpApplySweetPea(
+        cpTrainingSessionFor('cp_taskswitch_asym', condition, scheme),
+        condition,
+        [1, 2, 3, 4, 5],
+        scheme,
+    );
+    const asymStage = (st) => asymSess.find((b) => b.stage === st).blockConfig.coherence;
+    const asymEasy = condition === 'B' ? 'or' : 'mov';
+    const asymHard = condition === 'B' ? 'mov' : 'or';
+    assert(
+        asymStage('S2').target === 0.8 &&
+            asymStage('S2').distractor === 0 &&
+            asymStage('S3').target === 0.8 &&
+            asymStage('S3').distractor === 0 &&
+            asymStage('S3a').target === 0.8 &&
+            asymStage('S3a').distractor === 0.5 &&
+            asymStage('S3b').target === 0.8 &&
+            asymStage('S3b').distractor === 0.5 &&
+            asymStage('S3c').target === 0.8 &&
+            asymStage('S3c').distractor === 0 &&
+            asymStage('S3d').target === 0.8 &&
+            asymStage('S3d').distractor === 0 &&
+            asymStage('S4').target.mov === 0.8 &&
+            asymStage('S4').target.or === 0.8 &&
+            asymStage('S4').distractor === 0,
+        `cp_taskswitch_asym (${condition}): S2-S4 stay at shared 0.8 target (S3a/S3b distractor 0.5)`,
+    );
+    for (const st of ['S6', 'S8']) {
+        const c = asymStage(st);
+        assert(
+            c.target[asymEasy] === 0.85 &&
+                c.target[asymHard] === 0.35 &&
+                c.distractor[asymEasy] === 0.85 &&
+                c.distractor[asymHard] === 0.35,
+            `cp_taskswitch_asym (${condition}) ${st}: 0.85/${asymEasy} and 0.35/${asymHard} for both target and distractor`,
+        );
+    }
+    assert(
+        asymStage('S7').target.mov === 0.95 &&
+            asymStage('S7').target.or === 0.95 &&
+            asymStage('S7').distractor === 0,
+        `cp_taskswitch_asym (${condition}) S7: both tasks at 0.95`,
+    );
+    for (const tb of asymSess.filter((b) => b.phase !== 'training')) {
+        const c = tb.blockConfig.coherence;
+        assert(
+            c.target[asymEasy] === 0.85 &&
+                c.target[asymHard] === 0.35 &&
+                c.distractor[asymEasy] === 0.85 &&
+                c.distractor[asymHard] === 0.35,
+            `cp_taskswitch_asym (${condition}) test block: 0.85/${asymEasy} and 0.35/${asymHard} for target and distractor`,
+        );
+    }
+
+    const prpSess = cpApplySweetPea(
+        cpTrainingSessionFor('cp_prp', condition, scheme),
+        condition,
+        [1, 2, 3, 4, 5],
+        scheme,
+    );
+    const prpStage = (st) => prpSess.find((b) => b.stage === st).blockConfig.coherence;
+    assert(
+        prpStage('S2').target === 0.8 &&
+            prpStage('S2').distractor === 0 &&
+            prpStage('S3').target === 0.8 &&
+            prpStage('S3').distractor === 0 &&
+            prpStage('S3a').target === 0.8 &&
+            prpStage('S3a').distractor === 0.5 &&
+            prpStage('S3b').target === 0.8 &&
+            prpStage('S3b').distractor === 0.5 &&
+            prpStage('S3c').target === 0.8 &&
+            prpStage('S3c').distractor === 0 &&
+            prpStage('S3d').target === 0.8 &&
+            prpStage('S3d').distractor === 0 &&
+            prpStage('S4').target.mov === 0.8 &&
+            prpStage('S4').target.or === 0.8 &&
+            prpStage('S4').distractor === 0 &&
+            prpStage('S6').target.mov === 0.8 &&
+            prpStage('S6').target.or === 0.8 &&
+            prpStage('S6').distractor === 0.5,
+        `cp_prp (${condition}): S2-S6 keep shared 0.8 target (S3a/S3b/S6 distractor 0.5)`,
+    );
+    for (const st of ['S7', 'S8']) {
+        const c = prpStage(st);
+        assert(
+            c.target.mov === 0.95 && c.target.or === 0.95 && c.distractor === 0,
+            `cp_prp (${condition}) ${st}: both tasks at 0.95, distractor 0`,
+        );
+    }
+    for (const tb of prpSess.filter((b) => b.phase !== 'training')) {
+        const c = tb.blockConfig.coherence;
+        assert(
+            c.target.mov === 0.95 && c.target.or === 0.95 && c.distractor === 0,
+            `cp_prp (${condition}) test block: both tasks at 0.95, distractor 0`,
+        );
+    }
+
+    // Other three paradigms: S7 is 0.95, everything else unchanged.
+    for (const pid of ['cp_taskswitch', 'cp_stroop', 'cp_stroop_crossed']) {
+        const sess = cpTrainingSessionFor(pid, condition, scheme);
+        const s7 = sess.find((b) => b.stage === 'S7').blockConfig.coherence;
+        assert(
+            s7.target.mov === 0.95 && s7.target.or === 0.95 && s7.distractor === 0,
+            `${pid} (${condition}) S7: both tasks at 0.95`,
+        );
+    }
+    const tsSess = cpTrainingSessionFor('cp_taskswitch', condition, scheme);
+    const tsS6 = tsSess.find((b) => b.stage === 'S6').blockConfig.coherence;
+    const tsTest = tsSess.find((b) => b.phase !== 'training').blockConfig.coherence;
+    assert(
+        tsS6.target.mov.easy === 0.8 &&
+            tsS6.target.mov.hard === 0.3 &&
+            tsS6.distractor === 0.5 &&
+            tsTest.target.or.easy === 0.8 &&
+            tsTest.target.or.hard === 0.3 &&
+            tsTest.distractor === 0.5,
+        `cp_taskswitch (${condition}): S6 and test unchanged (0.8/0.3/0.5)`,
+    );
+
+    const stroopSess = cpTrainingSessionFor('cp_stroop', condition, scheme);
+    const stroopTarget = condition === 'B' ? 'or' : 'mov';
+    const stroopDist = condition === 'B' ? 'mov' : 'or';
+    const stroopS2 = stroopSess.find((b) => b.stage === 'S2').blockConfig.coherence;
+    const stroopS3 = stroopSess.find((b) => b.stage === 'S3').blockConfig.coherence;
+    const stroopS3a = stroopSess.find((b) => b.stage === 'S3a').blockConfig.coherence;
+    const stroopS6 = stroopSess.find((b) => b.stage === 'S6').blockConfig.coherence;
+    const stroopTest = stroopSess.find((b) => b.phase !== 'training').blockConfig.coherence;
+    const byTaskS23 = { mov: stroopS2.target, or: stroopS3.target };
+    assert(
+        byTaskS23[stroopTarget] === 0.8 &&
+            byTaskS23[stroopDist] === 0.5 &&
+            stroopS3a.distractor === 0.5 &&
+            stroopS6.target === 0.8 &&
+            stroopS6.distractor === 0.5 &&
+            stroopTest.target === 0.8 &&
+            stroopTest.distractor === 0.5,
+        `cp_stroop (${condition}): training and test coherences unchanged (0.8/0.5)`,
+    );
+
+    const stroopxSess = cpTrainingSessionFor('cp_stroop_crossed', condition, scheme);
+    const sxS6 = stroopxSess.find((b) => b.stage === 'S6').blockConfig.coherence;
+    const sxTest = stroopxSess.find((b) => b.phase !== 'training').blockConfig.coherence;
+    assert(
+        sxS6.target.low === 0.25 &&
+            sxS6.target.mid === 0.45 &&
+            sxS6.target.high === 0.7 &&
+            sxS6.distractor.low === 0.25 &&
+            sxTest.target.high === 0.7 &&
+            sxTest.distractor.mid === 0.45,
+        `cp_stroop_crossed (${condition}): S6 and test unchanged (0.25/0.45/0.7)`,
+    );
+}
 
 section('canonical sessions — instruction copy is generated from the key maps');
 
@@ -3072,14 +3299,14 @@ async function main() {
     }
 
     // ============================================================
-    // Idle-abort: an instruction screen left open too long ends the session
+    // Idle training screens advance and record the timeout count
     // ============================================================
     // Under withFastClock every setTimeout delay collapses to 0. showInstructions
     // arms the timeout timer before the keypress listener, so with a positive budget
-    // the timeout fires first and the abort path is exercised deterministically.
+    // the timeout fires first and exercises the timeout path deterministically.
     // (Passing no budget, as every other runSession test does, leaves it disabled.)
 
-    section('runSession — an instruction screen left open too long aborts the session');
+    section('runSession — timed-out training instruction screens advance instead of aborting');
 
     // A training stage that also shows an instruction screen, so it can time out.
     // Under the fast clock every screen times out (see the note above).
@@ -3091,34 +3318,31 @@ async function main() {
         instructions: `${stage} — press a key to begin.`,
     });
 
-    // One timeout is a strike, not an abort: the block advances and runs.
+    // One timeout advances and increments the counter.
     seResponder = RESPOND_CORRECT;
     await Session.runSession([timeoutStage('S2')], container, {
         stimulus: 'abstract',
         instructionTimeoutMs: 180000,
     });
     assert(Session.getAbortInfo() === null, 'a single training timeout does not abort');
+    assert(Session.getInstructionTimeouts() === 1, 'a single training timeout is counted');
     assert(Session.getData().length === 16, 'a single timeout advances into the block, which runs');
     assert(Session.getTrainingLog().length === 1, 'the advanced stage is still logged');
 
-    // The third training timeout aborts.
+    // Three (or more) training timeouts also advance rather than aborting.
     seResponder = RESPOND_CORRECT;
     await Session.runSession(
-        [timeoutStage('S2'), timeoutStage('S3'), timeoutStage('S3a')],
+        [timeoutStage('S2'), timeoutStage('S3'), timeoutStage('S3a'), timeoutStage('S3b')],
         container,
         {
             stimulus: 'abstract',
             instructionTimeoutMs: 180000,
         },
     );
-    const abort = Session.getAbortInfo();
-    assert(abort !== null, 'three training timeouts record an abort');
-    assert(abort.reason === 'instruction_timeout', 'abort reason is the idle timeout');
-    assert(abort.timeouts === 3, 'abort records the third strike');
-    assert(abort.stage === 'S3a', 'abort records the stage that struck out');
-    assert(abort.blockOrder === 3, 'abort records the block order');
-    assert(Session.getData().length === 32, 'the first two stages advanced and ran (16 each)');
-    assert(Session.getTrainingLog().length === 2, 'only the two advanced stages are logged');
+    assert(Session.getAbortInfo() === null, 'four training timeouts still do not abort');
+    assert(Session.getInstructionTimeouts() === 4, 'all four training timeouts are counted');
+    assert(Session.getData().length === 64, 'all four timed-out stages advance and run (16 each)');
+    assert(Session.getTrainingLog().length === 4, 'all four advanced stages are logged');
 
     section('runSession — a test-phase screen timeout never aborts');
 
@@ -3186,15 +3410,16 @@ async function main() {
         'each upload carries its stage summary',
     );
 
-    section('runSession — an idle abort is logged to the data store');
+    section('runSession — training instruction timeouts are recorded on the data store');
 
     // Mock the upload shim so uploadActive is true (needs the participant triplet).
-    const abortCalls = [];
+    const timeoutCalls = [];
     const savedDataStore = global.window.dataStore;
     global.window.dataStore = {
         startSession: async () => {},
-        saveBlock: async () => abortCalls.push('saveBlock'),
-        abortSession: async (info) => abortCalls.push(info),
+        saveBlock: async () => timeoutCalls.push('saveBlock'),
+        recordInstructionTimeouts: async (n) => timeoutCalls.push({ instruction_timeouts: n }),
+        abortSession: async (info) => timeoutCalls.push(info),
     };
     seResponder = RESPOND_CORRECT;
     await Session.runSession(
@@ -3209,14 +3434,20 @@ async function main() {
         },
     );
     global.window.dataStore = savedDataStore;
-    const abortInfoCalls = abortCalls.filter((c) => c !== 'saveBlock');
-    assert(
-        abortInfoCalls.length === 1 && abortInfoCalls[0].reason === 'instruction_timeout',
-        'abortSession is called once with the timeout reason',
+    const timeoutRecorded = timeoutCalls.filter(
+        (c) => typeof c === 'object' && c.instruction_timeouts !== undefined,
     );
     assert(
-        abortCalls.filter((c) => c === 'saveBlock').length === 2,
-        'the two advanced stages upload; the struck-out stage (no trials) does not',
+        timeoutRecorded.length === 3 && timeoutRecorded[2].instruction_timeouts === 3,
+        'recordInstructionTimeouts is called with the running count after each timed-out training stage',
+    );
+    assert(
+        timeoutCalls.filter((c) => c === 'saveBlock').length === 3,
+        'all three timed-out stages advance, run, and upload',
+    );
+    assert(
+        timeoutCalls.every((c) => !(typeof c === 'object' && c.reason)),
+        'abortSession is never called for training instruction timeouts',
     );
 
     section('runSession — S7 hints when the second question goes unanswered');
@@ -3314,10 +3545,6 @@ async function main() {
             startSession: async () => {
                 calls.start += 1;
             },
-            // Records how many sessions existed when the tracker started.
-            startPoh: () => {
-                calls.pohAfterStarts = calls.start;
-            },
             saveBlock: async () => {},
             abortSession: async () => {},
         };
@@ -3339,11 +3566,10 @@ async function main() {
         'a verified browser runs and uploads',
     );
     assert(gate.consentFirst, 'the browser check runs after the consent screen');
-    assert(gate.pohAfterStarts === 1, 'the bot tracker starts once the session doc exists');
 
     gate = await gateRun({ allow: false });
     assert(gate.verify === 1 && gate.trials === 0, 'a browser the store refuses runs no trials');
-    assert(gate.pohAfterStarts === undefined, 'and never starts the bot tracker');
+    assert(gate.start === 0, 'and never starts a session');
 
     // The keyboard check no longer waits for setup: with a slow bot check it is done
     // first (instantly, under the stub DOM), and the waiting note covers the gap.

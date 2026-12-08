@@ -882,11 +882,14 @@ function resolveCoherence(coherenceConfig, task1, task2, isDualTask, targetLevel
         return coherenceConfig;
     }
     if (coherenceConfig.target !== undefined) {
+        // Distractor is the non-cued feature, so task-keyed distractors resolve
+        // against switchTask(task1) rather than task1.
+        const distractorTask = task1 ? switchTask(task1) : null;
         return {
             ch1_task: pickCoherenceValue(coherenceConfig.target, task1, targetLevel),
             ch1_distractor:
                 coherenceConfig.distractor !== undefined
-                    ? pickCoherenceValue(coherenceConfig.distractor, null, distractorLevel)
+                    ? pickCoherenceValue(coherenceConfig.distractor, distractorTask, distractorLevel)
                     : 0,
             ch2_task:
                 isDualTask && task2

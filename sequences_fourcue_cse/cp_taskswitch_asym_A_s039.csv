@@ -37,10 +37,10 @@ cp_taskswitch_asym,A,39,34,mov,left,Switch,Switch,Repeat,incongruent,easy,left
 cp_taskswitch_asym,A,39,35,mov,right,Repeat,Switch,Switch,congruent,easy,right
 cp_taskswitch_asym,A,39,36,mov,left,Repeat,Switch,Repeat,congruent,easy,right
 cp_taskswitch_asym,A,39,37,or,left,Switch,Repeat,Repeat,incongruent,hard,right
-cp_taskswitch_asym,A,39,38,or,right,Repeat,Switch,Switch,incongruent,hard,left
-cp_taskswitch_asym,A,39,39,or,right,Repeat,Repeat,Switch,congruent,hard,right
-cp_taskswitch_asym,A,39,40,mov,left,Switch,Switch,Switch,congruent,easy,left
-cp_taskswitch_asym,A,39,41,mov,right,Repeat,Switch,Repeat,incongruent,easy,left
+cp_taskswitch_asym,A,39,38,or,right,Repeat,Switch,Repeat,incongruent,hard,right
+cp_taskswitch_asym,A,39,39,or,right,Repeat,Repeat,Switch,congruent,hard,left
+cp_taskswitch_asym,A,39,40,mov,left,Switch,Switch,Switch,congruent,easy,right
+cp_taskswitch_asym,A,39,41,mov,right,Repeat,Switch,Switch,incongruent,easy,left
 cp_taskswitch_asym,A,39,42,mov,right,Repeat,Repeat,Repeat,congruent,easy,left
 cp_taskswitch_asym,A,39,43,or,right,Switch,Repeat,Repeat,incongruent,hard,left
 cp_taskswitch_asym,A,39,44,mov,left,Switch,Switch,Switch,incongruent,easy,right

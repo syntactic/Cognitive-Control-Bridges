@@ -9,10 +9,10 @@ cp_taskswitch_asym,A,43,6,or,right,Repeat,Repeat,Repeat,incongruent,hard,left
 cp_taskswitch_asym,A,43,7,mov,left,Switch,Switch,Switch,congruent,easy,right
 cp_taskswitch_asym,A,43,8,mov,left,Repeat,Repeat,Switch,congruent,easy,left
 cp_taskswitch_asym,A,43,9,or,left,Switch,Repeat,Repeat,incongruent,hard,left
-cp_taskswitch_asym,A,43,10,or,right,Repeat,Switch,Switch,congruent,hard,right
-cp_taskswitch_asym,A,43,11,mov,left,Switch,Switch,Repeat,congruent,easy,right
-cp_taskswitch_asym,A,43,12,or,right,Switch,Switch,Switch,incongruent,hard,left
-cp_taskswitch_asym,A,43,13,or,left,Repeat,Switch,Repeat,congruent,hard,left
+cp_taskswitch_asym,A,43,10,or,right,Repeat,Switch,Repeat,congruent,hard,left
+cp_taskswitch_asym,A,43,11,mov,left,Switch,Switch,Repeat,congruent,easy,left
+cp_taskswitch_asym,A,43,12,or,right,Switch,Switch,Switch,incongruent,hard,right
+cp_taskswitch_asym,A,43,13,or,left,Repeat,Switch,Switch,congruent,hard,left
 cp_taskswitch_asym,A,43,14,or,right,Repeat,Switch,Switch,incongruent,hard,right
 cp_taskswitch_asym,A,43,15,mov,right,Switch,Repeat,Switch,congruent,easy,left
 cp_taskswitch_asym,A,43,16,mov,left,Repeat,Switch,Switch,incongruent,easy,right
